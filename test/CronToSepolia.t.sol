@@ -8,6 +8,7 @@ import {AbstractPayer} from "@reactive/src/base/AbstractPayer.sol";
 import {AbstractCallback} from "@reactive/src/base/AbstractCallback.sol";
 import {IPayable} from "@reactive/src/interfaces/IPayable.sol";
 import {CronToSepoliaReactive} from "../src/CronToSepoliaReactive.sol";
+import {CronToSepoliaReactiveV2} from "../src/CronToSepoliaReactiveV2.sol";
 import {CronSepoliaCallback} from "../src/CronSepoliaCallback.sol";
 
 contract CronTestSystem {
@@ -184,4 +185,50 @@ contract CronToSepoliaTest is Test {
     }
 
     receive() external payable {}
+}
+
+contract CronToSepoliaV2Test is Test {
+    address internal constant SYSTEM = 0x8888888888888888888888888888888888888888;
+    address internal constant PROXY = 0xAa14d9Cd0f788Ca23d11805986C1d8bd035D23b4;
+
+    function test_twoCronTicksRequestCallbacksWithSepoliaProxyHeadroom() public {
+        vm.chainId(5318007);
+        vm.etch(SYSTEM, address(new CronTestSystem()).code);
+        CronTestSystem system = CronTestSystem(payable(SYSTEM));
+        vm.deal(address(this), 1 ether);
+        CronToSepoliaReactiveV2 cron = new CronToSepoliaReactiveV2{value: 0.1 ether}();
+
+        vm.chainId(11155111);
+        vm.etch(PROXY, address(new CronTestSystem()).code);
+        CronSepoliaCallback callback =
+            new CronSepoliaCallback{value: 0.01 ether}(IPayable(payable(PROXY)), address(cron));
+        vm.chainId(5318007);
+
+        cron.start(address(callback));
+        for (uint256 i = 1; i <= 2; i++) {
+            IReactive.LogRecord memory record;
+            record.chainId = 5318007;
+            record.contractAddress = cron.LEGACY_CRON();
+            record.topic0 = cron.CRON100_TOPIC();
+            record.topic1 = i * 100;
+            record.opCode = 2;
+            vm.prank(SYSTEM);
+            cron.react(record);
+        }
+
+        assertEq(cron.scheduled(), 2);
+        assertFalse(cron.active());
+        assertFalse(system.subscribed());
+        assertEq(system.unsubscribeCount(), 1);
+        assertEq(system.requestCount(), 2);
+        ISystemContract.CallbackConfiguration_V_1_0 memory cfg = system.lastRequest();
+        assertEq(cfg.chainId, 11155111);
+        assertEq(cfg.recipient, address(callback));
+        assertEq(cfg.gasLimit, 1_000_000);
+
+        vm.chainId(11155111);
+        vm.prank(PROXY);
+        callback.onCron(address(cron), 200);
+        assertEq(callback.count(), 1);
+    }
 }
