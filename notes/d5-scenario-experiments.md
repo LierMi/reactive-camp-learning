@@ -13,16 +13,15 @@ Lasna 合约：[DynamicPingReactive `0x93ec…59df`](https://lasna.reactscan.net
 
 ## A. 定时执行
 
-Lasna 合约：[CronSelfCallback `0xa6a4…5a9d`](https://lasna.reactscan.net/address/0xa6a44b592901e504e54f542583ea3ddcee045a9d)
+Lasna 定时合约：[CronToSepoliaReactiveV2 `0x769a…4984`](https://lasna.reactscan.net/address/0x769a279372dcd2650d0124fdc4f4eb26f8ab4984)
 
-订阅 Lasna 的 `Cron100` 事件，约每 100 个区块触发一次 `react()`；每次向自身发出一次 `onCron()` 回调请求。
+Sepolia 回调合约：[CronSepoliaCallback `0x35b1…0760`](https://sepolia.etherscan.io/address/0x35b1e97b8dea3463e6e0769193e6afc8c7910760)
 
-| 次数 | Lasna `react()` 交易 | 结果 |
-| --- | --- | --- |
-| 1 | [第一次定时触发](https://lasna.reactscan.net/tx/0x7a98a1104a3da15def8b85a6bed20c62e8518fd4bad05b6f1dd3e05b382c34ab) | `scheduled = 1`，发出 `CallbackRequest` |
-| 2 | [第二次定时触发](https://lasna.reactscan.net/tx/0x4abe9febf1daecb2fe62d0f231506cd3feac33558a5698ef8c77cb7325d0b637) | `scheduled = 2`，发出 `CallbackRequest` |
-| 3 | [第三次触发并退订](https://lasna.reactscan.net/tx/0xa97dff73d1e1895b26f95f76695266296bcc616b10cb22d12085914cf01e7a36) | `scheduled = 3`，`active = false`，发出 `Unsubscribe` |
+定时合约订阅 Lasna 的 `Cron100` 事件。每次事件触发 `react()`，再通过回调代理调用 Sepolia 上的 `onCron()`。
 
-回调状态：上述请求在 Reactscan 显示 `Awaiting Relay`，尚未产生目标交易；因此目前只确认定时触发与回调请求，尚未确认 `onCron()` 执行。
+| 次数 | Lasna `react()` 交易 | Sepolia 回调交易 | 结果 |
+| --- | --- | --- | --- |
+| 1 | [第一次定时触发](https://lasna.reactscan.net/tx/0xecb430d25064854807d4cb057eedd79aa4b06a1815193671eecd368fe8b03aed) | [第一次 `onCron()`](https://sepolia.etherscan.io/tx/0x7020a245cc4f8d289374bed3ef8c85336d695891703b3c2fd7c5ed24eb9448da) | `scheduled = 1`，回调 `count = 1` |
+| 2 | [第二次定时触发并退订](https://lasna.reactscan.net/tx/0x65f7dd8bdcde0b4dd36254e469880d218c5337bf08e80f85e15f850b92f06e74) | [第二次 `onCron()`](https://sepolia.etherscan.io/tx/0x583e376a18d51934ac4a48bdc1ab348de4309996229184c7afbe169ba6ce7071) | `scheduled = 2`，回调 `count = 2`，`active = false` |
 
-防失控：最多执行 3 次后自动退订；合约所有者也可以提前调用 `stop()`。部署时只存入 0.3 lREACT，合约不会自动追加预算。停止、回调完成且无欠款后才允许提取剩余余额。
+防失控：最多处理 2 次 Cron 事件，达到上限自动退订；所有者也可以提前调用 `stop()`。定时合约预存 0.09 lREACT，回调合约预存 0.01 Sepolia ETH，均不会自动追加预算。停止且无欠款后，可以取回剩余余额。
